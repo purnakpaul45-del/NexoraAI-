@@ -1,9 +1,10 @@
 {
   "name": "chat",
   "version": "1.0.0",
-  "description": "",
+  "description": "NexoraAI Chat Service",
   "main": "index.js",
   "scripts": {
+    "start": "node index.js",
     "dev": "nodemon index.js"
   },
   "keywords": [],
