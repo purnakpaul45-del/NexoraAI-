@@ -1,8 +1,13 @@
-import { initializeApp, cert } from "firebase-admin/app";
-import serviceAccount from "../serviceAccountKey.json" with { type: "json" };
+import { initializeApp, cert, getApps } from "firebase-admin/app";
 
-const app = initializeApp({
-  credential: cert(serviceAccount),
-});
+const serviceAccount = JSON.parse(
+    process.env.FIREBASE_SERVICE_ACCOUNT
+);
+
+const app = getApps().length
+    ? getApps()[0]
+    : initializeApp({
+        credential: cert(serviceAccount),
+    });
 
 export default app;
