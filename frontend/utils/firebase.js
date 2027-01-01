@@ -7,13 +7,15 @@ import {getAuth, GoogleAuthProvider} from "firebase/auth"
 
 // Your web app's Firebase configuration
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: "multiagentaiplatform-eddb3.firebaseapp.com",
-  projectId: "multiagentaiplatform-eddb3",
-  storageBucket: "multiagentaiplatform-eddb3.firebasestorage.app",
-  messagingSenderId: "124859902924",
-  appId: "1:124859902924:web:bd3aaf517dc71967fc4b69"
+  apiKey: "AIzaSyBUK0JWeuER_P6E1rdNecAnQHhS8VxN8js",
+  authDomain: "nexoraai-2b5c8.firebaseapp.com",
+  projectId: "nexoraai-2b5c8",
+  storageBucket: "nexoraai-2b5c8.firebasestorage.app",
+  messagingSenderId: "856275505381",
+  appId: "1:856275505381:web:f3a76bded1dd545822440c",
+  measurementId: "G-FE81EWWJ2K"
 };
+
 
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
