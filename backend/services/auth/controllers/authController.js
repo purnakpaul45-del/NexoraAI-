@@ -1,7 +1,7 @@
 
 import { getAuth } from "firebase-admin/auth";
 import crypto from "node:crypto";
-import app from "../config/firebase.js";
+import {app} from "../config/firebase.js";
 import User from "../models/userModel.js";
 import redis from "../../../shared/redis/redis.js";
 
