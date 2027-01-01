@@ -7,6 +7,8 @@ import redis from "../../../shared/redis/redis.js";
 
 export const login = async (req, res) => {
   try {
+    console.log("========== LOGIN STARTED ==========");
+
     const { token } = req.body;
 
     if (!token) {
@@ -15,27 +17,36 @@ export const login = async (req, res) => {
       });
     }
 
-    // Verify Firebase ID token
+    console.log("Step 1: Verifying Firebase token");
+
     const decoded = await getAuth(app).verifyIdToken(token);
 
-    // Find or create the user
+    console.log("Step 1 successful: Firebase user verified");
+    console.log("Firebase UID:", decoded.uid);
+
+    console.log("Step 2: Finding user in MongoDB");
+
     let user = await User.findOne({
       firebaseUid: decoded.uid,
     });
 
     if (!user) {
+      console.log("User not found. Creating new user.");
+
       user = await User.create({
         firebaseUid: decoded.uid,
-        name: decoded.name,
+        name: decoded.name || "User",
         email: decoded.email,
-        avatar: decoded.picture,
+        avatar: decoded.picture || "",
       });
     }
 
-    // Create a unique session ID
+    console.log("Step 2 successful: MongoDB user ready");
+
+    console.log("Step 3: Creating session");
+
     const sessionId = crypto.randomUUID();
 
-    // Store session in Redis for 7 days
     await redis.set(
       `session-${sessionId}`,
       JSON.stringify({
@@ -48,14 +59,19 @@ export const login = async (req, res) => {
       7 * 24 * 60 * 60
     );
 
-    // Set session cookie
+    console.log("Step 3 successful: Redis session created");
+
+    console.log("Step 4: Setting session cookie");
+
     res.cookie("session", sessionId, {
       httpOnly: true,
-      secure: false, // Use true with HTTPS in production
+      secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       maxAge: 7 * 24 * 60 * 60 * 1000,
       path: "/",
     });
+
+    console.log("========== LOGIN SUCCESSFUL ==========");
 
     return res.status(200).json({
       message: "Login successful",
@@ -66,11 +82,18 @@ export const login = async (req, res) => {
         avatar: user.avatar,
       },
     });
+
   } catch (error) {
-    console.error("Login error:", error);
+    console.error("========== LOGIN ERROR ==========");
+    console.error("Error name:", error.name);
+    console.error("Error message:", error.message);
+    console.error("Error stack:", error.stack);
 
     return res.status(500).json({
       message: "Login failed",
+      error: process.env.NODE_ENV === "production"
+        ? "Authentication service error"
+        : error.message,
     });
   }
 };
@@ -85,7 +108,7 @@ export const logOut = async (req, res) => {
 
     res.clearCookie("session", {
       httpOnly: true,
-      secure: false,
+      secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
     });
@@ -93,6 +116,7 @@ export const logOut = async (req, res) => {
     return res.status(200).json({
       message: "Logout successful",
     });
+
   } catch (error) {
     console.error("Logout error:", error);
 
@@ -101,4 +125,3 @@ export const logOut = async (req, res) => {
     });
   }
 };
-
