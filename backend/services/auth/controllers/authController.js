@@ -1,9 +1,10 @@
-
 import { getAuth } from "firebase-admin/auth";
 import crypto from "node:crypto";
-import {app} from "../config/firebase.js";
+import { app } from "../config/firebase.js";
 import User from "../models/userModel.js";
 import redis from "../../../shared/redis/redis.js";
+
+// ==================== LOGIN ====================
 
 export const login = async (req, res) => {
   try {
@@ -17,13 +18,14 @@ export const login = async (req, res) => {
       });
     }
 
+    // Step 1: Verify Firebase ID token
     console.log("Step 1: Verifying Firebase token");
 
     const decoded = await getAuth(app).verifyIdToken(token);
 
-    console.log("Step 1 successful: Firebase user verified");
-    console.log("Firebase UID:", decoded.uid);
+    console.log("Firebase user verified:", decoded.uid);
 
+    // Step 2: Find or create user in MongoDB
     console.log("Step 2: Finding user in MongoDB");
 
     let user = await User.findOne({
@@ -41,8 +43,9 @@ export const login = async (req, res) => {
       });
     }
 
-    console.log("Step 2 successful: MongoDB user ready");
+    console.log("MongoDB user ready");
 
+    // Step 3: Create session in Redis
     console.log("Step 3: Creating session");
 
     const sessionId = crypto.randomUUID();
@@ -59,14 +62,17 @@ export const login = async (req, res) => {
       7 * 24 * 60 * 60
     );
 
-    console.log("Step 3 successful: Redis session created");
+    console.log("Redis session created");
 
+    // Step 4: Set secure session cookie
     console.log("Step 4: Setting session cookie");
+
+    const isProduction = process.env.NODE_ENV === "production";
 
     res.cookie("session", sessionId, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      secure: isProduction,
+      sameSite: isProduction ? "none" : "lax",
       maxAge: 7 * 24 * 60 * 60 * 1000,
       path: "/",
     });
@@ -91,25 +97,32 @@ export const login = async (req, res) => {
 
     return res.status(500).json({
       message: "Login failed",
-      error: process.env.NODE_ENV === "production"
-        ? "Authentication service error"
-        : error.message,
+      error:
+        process.env.NODE_ENV === "production"
+          ? "Authentication service error"
+          : error.message,
     });
   }
 };
 
+// ==================== LOGOUT ====================
+
 export const logOut = async (req, res) => {
   try {
-    const session = req.cookies?.session;
+    const sessionId = req.cookies?.session;
 
-    if (session) {
-      await redis.del(`session-${session}`);
+    // Delete session from Redis
+    if (sessionId) {
+      await redis.del(`session-${sessionId}`);
     }
+
+    // Clear session cookie using matching options
+    const isProduction = process.env.NODE_ENV === "production";
 
     res.clearCookie("session", {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      secure: isProduction,
+      sameSite: isProduction ? "none" : "lax",
       path: "/",
     });
 
