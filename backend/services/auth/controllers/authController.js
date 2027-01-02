@@ -8,11 +8,13 @@ import redis from "../../../shared/redis/redis.js";
 
 export const login = async (req, res) => {
   try {
-    console.log("========== LOGIN STARTED ==========");
+    console.log("========== BACKEND LOGIN STARTED ==========");
 
     const { token } = req.body;
 
     if (!token) {
+      console.error("Firebase ID token is missing");
+
       return res.status(400).json({
         message: "Firebase ID token is required",
       });
@@ -20,10 +22,14 @@ export const login = async (req, res) => {
 
     // Step 1: Verify Firebase ID token
     console.log("Step 1: Verifying Firebase token");
+    console.log("Firebase Admin project:", app.options.projectId);
+    console.log("Token received:", Boolean(token));
 
     const decoded = await getAuth(app).verifyIdToken(token);
 
-    console.log("Firebase user verified:", decoded.uid);
+    console.log("Firebase token verified successfully");
+    console.log("Firebase UID:", decoded.uid);
+    console.log("Firebase email:", decoded.email);
 
     // Step 2: Find or create user in MongoDB
     console.log("Step 2: Finding user in MongoDB");
@@ -41,28 +47,34 @@ export const login = async (req, res) => {
         email: decoded.email,
         avatar: decoded.picture || "",
       });
+
+      console.log("New user created successfully");
+    } else {
+      console.log("Existing user found:", user.email);
     }
 
     console.log("MongoDB user ready");
 
     // Step 3: Create session in Redis
-    console.log("Step 3: Creating session");
+    console.log("Step 3: Creating Redis session");
 
     const sessionId = crypto.randomUUID();
 
+    const sessionData = {
+      userId: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      avatar: user.avatar,
+    };
+
     await redis.set(
       `session-${sessionId}`,
-      JSON.stringify({
-        userId: user._id.toString(),
-        name: user.name,
-        email: user.email,
-        avatar: user.avatar,
-      }),
+      JSON.stringify(sessionData),
       "EX",
       7 * 24 * 60 * 60
     );
 
-    console.log("Redis session created");
+    console.log("Redis session created successfully");
 
     // Step 4: Set secure session cookie
     console.log("Step 4: Setting session cookie");
@@ -77,7 +89,8 @@ export const login = async (req, res) => {
       path: "/",
     });
 
-    console.log("========== LOGIN SUCCESSFUL ==========");
+    console.log("Session cookie configured successfully");
+    console.log("========== BACKEND LOGIN SUCCESSFUL ==========");
 
     return res.status(200).json({
       message: "Login successful",
@@ -90,7 +103,7 @@ export const login = async (req, res) => {
     });
 
   } catch (error) {
-    console.error("========== LOGIN ERROR ==========");
+    console.error("========== BACKEND LOGIN ERROR ==========");
     console.error("Error name:", error.name);
     console.error("Error message:", error.message);
     console.error("Error stack:", error.stack);
@@ -109,14 +122,15 @@ export const login = async (req, res) => {
 
 export const logOut = async (req, res) => {
   try {
+    console.log("========== LOGOUT STARTED ==========");
+
     const sessionId = req.cookies?.session;
 
-    // Delete session from Redis
     if (sessionId) {
       await redis.del(`session-${sessionId}`);
+      console.log("Redis session deleted successfully");
     }
 
-    // Clear session cookie using matching options
     const isProduction = process.env.NODE_ENV === "production";
 
     res.clearCookie("session", {
@@ -126,12 +140,17 @@ export const logOut = async (req, res) => {
       path: "/",
     });
 
+    console.log("========== LOGOUT SUCCESSFUL ==========");
+
     return res.status(200).json({
       message: "Logout successful",
     });
 
   } catch (error) {
-    console.error("Logout error:", error);
+    console.error("========== LOGOUT ERROR ==========");
+    console.error("Error name:", error.name);
+    console.error("Error message:", error.message);
+    console.error("Error stack:", error.stack);
 
     return res.status(500).json({
       message: "Logout failed",
