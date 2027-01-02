@@ -1,9 +1,7 @@
-
 import React, { useState, useEffect } from 'react';
 
 import {
-    signInWithRedirect,
-    getRedirectResult,
+    signInWithPopup,
     signOut
 } from 'firebase/auth';
 
@@ -38,7 +36,7 @@ const Home = () => {
     const dispatch = useDispatch();
 
 
-    // Authenticate Firebase user with backend
+    // Backend authentication
     const handleLogin = async (token) => {
 
         try {
@@ -52,180 +50,65 @@ const Home = () => {
 
             console.log("Backend Login Successful:", data);
 
-            setIsAuthenticated(true);
-
-            return true;
+            return data;
 
         } catch (error) {
 
-            console.error("========== BACKEND LOGIN FAILED ==========");
+            console.error("BACKEND LOGIN FAILED");
 
             console.error("Status:", error.response?.status);
-
-            console.error(
-                "Response:",
-                error.response?.data
-            );
-
-            console.error("Error:", error.message);
+            console.error("Response:", error.response?.data);
 
             setError(
                 error.response?.data?.message ||
-                "Backend authentication failed. Please try again."
+                "Backend authentication failed."
             );
 
-            return false;
+            return null;
         }
     };
 
 
-    // Initialize authentication
+    // Check existing session
     useEffect(() => {
 
         let mounted = true;
 
-        const initializeAuthentication = async () => {
+        const checkSession = async () => {
 
             try {
 
-                console.log("========== AUTH INITIALIZATION ==========");
-
-                // Check Firebase redirect result
-                console.log("Checking Firebase redirect result...");
-
-                const result = await getRedirectResult(auth);
-
-                console.log("FIREBASE REDIRECT RESULT:", result);
-
-                if (result) {
-
-                    console.log("========== FIREBASE AUTHENTICATION SUCCESS ==========");
-
-                    const firebaseUser = result.user;
-
-                    console.log("Firebase UID:", firebaseUser.uid);
-                    console.log("Firebase Email:", firebaseUser.email);
-                    console.log("Firebase Name:", firebaseUser.displayName);
-
-                    // Generate Firebase ID token
-                    const token = await firebaseUser.getIdToken();
-
-                    console.log("Firebase ID token generated successfully.");
-
-                    // Store user information in Redux
-                    dispatch(setUserData({
-                        name: firebaseUser.displayName,
-                        avatar: firebaseUser.photoURL,
-                        email: firebaseUser.email
-                    }));
-
-                    // Authenticate with backend
-                    const success = await handleLogin(token);
-
-                    if (!success) {
-
-                        console.error("Backend authentication failed.");
-
-                        await signOut(auth);
-
-                        dispatch(setUserData(null));
-
-                        if (mounted) {
-                            setIsAuthenticated(false);
-                        }
-
-                    } else {
-
-                        console.log("========== NEXORAAI LOGIN SUCCESSFUL ==========");
-
-                        if (mounted) {
-                            setIsAuthenticated(true);
-                        }
-
-                    }
-
-                    return;
-
-                } else {
-
-                    console.log("No Firebase redirect result found.");
-
-                }
-
-
-                // Check existing backend session
                 console.log("Checking existing backend session...");
 
-                try {
+                const { data } = await api.get("/api/me");
 
-                    const { data } = await api.get('/api/me');
+                console.log("Existing session:", data);
 
-                    console.log("Existing Backend Session:", data);
+                const user = data?.user || data;
 
-                    const user = data?.user || data;
+                if (user?.email) {
 
-                    if (user) {
-
-                        dispatch(setUserData({
-                            name: user.name || user.displayName,
-                            avatar: user.avatar || user.photoURL,
-                            email: user.email
-                        }));
-
-                        if (mounted) {
-                            setIsAuthenticated(true);
-                        }
-
-                    } else {
-
-                        if (mounted) {
-                            setIsAuthenticated(false);
-                        }
-
-                    }
-
-                } catch (sessionError) {
-
-                    console.error("Backend Session Check Failed:");
-
-                    console.error(
-                        "Status:",
-                        sessionError.response?.status
-                    );
-
-                    console.error(
-                        "Response:",
-                        sessionError.response?.data
-                    );
-
-                    console.error(
-                        "Message:",
-                        sessionError.message
-                    );
+                    dispatch(setUserData({
+                        name: user.name || user.displayName,
+                        avatar: user.avatar || user.photoURL,
+                        email: user.email
+                    }));
 
                     if (mounted) {
-                        setIsAuthenticated(false);
+                        setIsAuthenticated(true);
                     }
 
                 }
 
             } catch (error) {
 
-                console.error("========== GOOGLE REDIRECT ERROR ==========");
-
-                console.error("Error Code:", error.code);
-                console.error("Error Message:", error.message);
-                console.error("Full Error:", error);
+                console.log(
+                    "No existing backend session:",
+                    error.response?.data
+                );
 
                 if (mounted) {
-
-                    setError(
-                        error.message ||
-                        "Google authentication failed. Please try again."
-                    );
-
                     setIsAuthenticated(false);
-
                 }
 
             } finally {
@@ -238,9 +121,7 @@ const Home = () => {
 
         };
 
-
-        initializeAuthentication();
-
+        checkSession();
 
         return () => {
             mounted = false;
@@ -249,7 +130,7 @@ const Home = () => {
     }, [dispatch]);
 
 
-    // Google Login using Redirect Authentication
+    // Google Login using Popup
     const googleLogin = async () => {
 
         if (loading) return;
@@ -257,19 +138,54 @@ const Home = () => {
         try {
 
             setLoading(true);
-
             setError('');
 
             console.log("========== GOOGLE LOGIN STARTED ==========");
 
-            console.log("Firebase Auth Domain:", auth.config.authDomain);
-
-            await signInWithRedirect(
+            // Step 1: Firebase Google authentication
+            const result = await signInWithPopup(
                 auth,
                 googleProvider
             );
 
-            console.log("Redirecting to Google...");
+            console.log("Firebase authentication successful");
+
+            const firebaseUser = result.user;
+
+            console.log("Firebase UID:", firebaseUser.uid);
+            console.log("Firebase Email:", firebaseUser.email);
+
+            // Step 2: Generate Firebase ID token
+            const token = await firebaseUser.getIdToken();
+
+            console.log("Firebase ID token generated");
+
+            // Step 3: Update Redux user
+            dispatch(setUserData({
+                name: firebaseUser.displayName,
+                avatar: firebaseUser.photoURL,
+                email: firebaseUser.email
+            }));
+
+            // Step 4: Authenticate with backend
+            const data = await handleLogin(token);
+
+            if (!data) {
+
+                await signOut(auth);
+
+                dispatch(setUserData(null));
+
+                setIsAuthenticated(false);
+
+                return;
+
+            }
+
+            // Step 5: Login successful
+            console.log("========== NEXORAAI LOGIN SUCCESSFUL ==========");
+
+            setIsAuthenticated(true);
 
         } catch (error) {
 
@@ -280,8 +196,10 @@ const Home = () => {
 
             setError(
                 error.message ||
-                "Google authentication failed. Please try again."
+                "Google authentication failed."
             );
+
+        } finally {
 
             setLoading(false);
 
@@ -290,7 +208,7 @@ const Home = () => {
     };
 
 
-    // Global Logout
+    // Logout
     const handleLogout = async () => {
 
         try {
@@ -299,10 +217,7 @@ const Home = () => {
 
         } catch (error) {
 
-            console.error(
-                "Backend Logout Error:",
-                error
-            );
+            console.error("Logout error:", error);
 
         } finally {
 
@@ -310,12 +225,9 @@ const Home = () => {
 
                 await signOut(auth);
 
-            } catch (firebaseError) {
+            } catch (error) {
 
-                console.error(
-                    "Firebase Logout Error:",
-                    firebaseError
-                );
+                console.error("Firebase logout error:", error);
 
             }
 
@@ -326,8 +238,6 @@ const Home = () => {
             dispatch(setSelectedConversation(null));
 
             setIsAuthenticated(false);
-
-            console.log("User logged out successfully");
 
         }
 
@@ -373,7 +283,6 @@ const Home = () => {
 
                     </div>
 
-
                     {error && (
 
                         <p className="text-sm text-red-400 break-words">
@@ -381,7 +290,6 @@ const Home = () => {
                         </p>
 
                     )}
-
 
                     <button
                         className="w-full flex items-center justify-center gap-3 py-[11px] rounded-xl text-sm font-medium text-black/90 bg-white hover:bg-gray-200 transition-all duration-150 cursor-pointer disabled:opacity-50"
@@ -392,7 +300,7 @@ const Home = () => {
                         <FcGoogle size={18} />
 
                         {loading
-                            ? "Redirecting to Google..."
+                            ? "Signing in..."
                             : "Continue With Google"
                         }
 
@@ -407,7 +315,7 @@ const Home = () => {
     }
 
 
-    // NexoraAI application
+    // Dashboard
     return (
 
         <div className="h-screen bg-[#0d0f14] text-white flex overflow-hidden">
@@ -423,6 +331,5 @@ const Home = () => {
     );
 
 };
-
 
 export default Home;
